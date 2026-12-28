@@ -1071,13 +1071,15 @@ private final class DesktopTitlebarDragView: NSView {
 
     private func chatPathAction(_ method: String, path: String, input: [String: Any]) async throws -> Any {
         let revision = identity.revision
-        let roots = try await authorizedFileRoots(input)
+        let roots = try await authorizedFileRoots(input).map(DesktopAttachmentFile.chatFileURL)
         guard revision == identity.revision, let root = roots.first, input["attachmentId"] == nil,
               !path.contains("\\"), !path.split(separator: "/").contains(".."),
               !path.unicodeScalars.contains(where: { $0.properties.isBidiControl })
         else { throw BridgeError(code: "invalid_request") }
         let absolute = path.hasPrefix("/")
-        let url = (absolute ? URL(fileURLWithPath: path, isDirectory: false) : root.appendingPathComponent(path, isDirectory: false)).standardizedFileURL
+        let url = DesktopAttachmentFile.chatFileURL(absolute
+            ? URL(fileURLWithPath: path, isDirectory: false)
+            : root.appendingPathComponent(path, isDirectory: false))
         let inScope = roots.contains { url.path == $0.path || url.path.hasPrefix($0.path + "/") }
         let target: URL
         if !inScope {

@@ -373,6 +373,78 @@ test('sidechat file actions keep their source in previews, nested Markdown and r
   }
 });
 
+test('refresh reads a replaced workspace image and updates the preview cache', async (t) => {
+  const { window, document } = parseHTML('<html><body></body></html>');
+  Object.assign(globalThis, {
+    window,
+    document,
+    Event: window.Event,
+    Node: window.Node,
+    Element: window.Element,
+    HTMLElement: window.HTMLElement,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const { rememberIdentity } = await import('../../../host/account-client.js');
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(document.body);
+  const filePath = '/project/plot.png';
+  const image = { title: 'plot', image: { filePath } };
+  let bytes = 'data:image/png;base64,AQ==';
+  let reads = 0;
+  let finishRead: ((src: string) => void) | undefined;
+  window.webkit = {
+    messageHandlers: {
+      hh: {
+        async postMessage(input: unknown) {
+          assert.deepEqual(input, {
+            method: 'readWorkspaceImage',
+            path: filePath,
+            identity: 'test',
+          });
+          reads++;
+          if (reads === 3)
+            return new Promise<string>((resolve) => {
+              finishRead = resolve;
+            });
+          return bytes;
+        },
+      },
+    },
+  };
+  rememberIdentity({ session: null, revision: 'test' });
+  t.after(async () => {
+    await act(() => root.unmount());
+    rememberIdentity({ session: null, revision: null });
+    delete window.webkit;
+  });
+  const show = () =>
+    act(async () => root.render(<ArtifactPreviewPanel conversationId="c" artifact={image} />));
+  const displayed = () => document.querySelector('.artifact-image')?.getAttribute('src');
+  await show();
+  assert.equal(displayed(), bytes);
+  bytes = 'data:image/png;base64,Ag==';
+  const refresh = () =>
+    act(async () => document.querySelector<HTMLButtonElement>('header .icon-button')!.click());
+  await refresh();
+  assert.equal(displayed(), bytes);
+  await act(async () => root.render(null));
+  await show();
+  assert.equal(displayed(), bytes);
+  assert.equal(reads, 2);
+
+  // A slower read must not overwrite a subsequent refresh or its cache entry.
+  await refresh();
+  assert.ok(finishRead);
+  bytes = 'data:image/png;base64,Aw==';
+  await refresh();
+  assert.equal(displayed(), bytes);
+  await act(async () => finishRead!('data:image/png;base64,AQ=='));
+  await act(async () => root.render(null));
+  await show();
+  assert.equal(displayed(), bytes);
+  assert.equal(reads, 4);
+});
+
 test('native preview opens scoped documents, releases the old view and ignores stale results', async (t) => {
   const { window, document } = parseHTML('<html><body></body></html>');
   const calls: Record<string, unknown>[] = [];
@@ -418,14 +490,27 @@ test('native preview opens scoped documents, releases the old view and ignores s
     },
   };
   const { createRoot } = await import('react-dom/client');
-  const root = createRoot(document.body);
+  const host = document.createElement('main');
+  document.body.append(host);
+  const root = createRoot(host);
   t.after(() => act(() => root.unmount()));
   const web = { webUrl: 'https://example.org/', title: 'site' };
+  const toast = document.createElement('div');
+  toast.setAttribute('role', 'alertdialog');
+  toast.dataset.slot = 'toast';
+  const region = document.createElement('div');
+  region.dataset.slot = 'toast-region';
+  toast.dataset.placement = 'bottom';
+  Object.defineProperty(toast, 'offsetHeight', { value: 48 });
+  region.getBoundingClientRect = () => ({ left: 320, right: 680, top: 784 }) as DOMRect;
+  region.append(toast);
+  document.body.append(region);
   await act(async () => root.render(<ArtifactPreviewPanel conversationId="c" artifact={web} />));
   const first = calls.at(-1)!;
   assert.equal(first.operation, 'open');
   assert.equal(first.url, web.webUrl);
-  assert.deepEqual(first.bounds, { left: 0.4, top: 0.1, width: 0.6, height: 0.9 });
+  assert.ok(first.bounds && (first.bounds as DOMRect).height > 0);
+  assert.ok(80 + (first.bounds as DOMRect).height * 800 <= 784 - 48);
   assert.equal(document.querySelector('iframe'), null);
   function report(previewId: unknown, status: string) {
     window.dispatchEvent(
@@ -437,6 +522,14 @@ test('native preview opens scoped documents, releases the old view and ignores s
   await act(async () => report(first.previewId, 'ready'));
   assert.match(document.querySelector('header')!.textContent!, /new[.]example[.]org/);
   assert.equal(calls.length, 1);
+  await act(async () => region.remove());
+  const full = { left: 0.4, top: 0.1, width: 0.6, height: 0.9 };
+  assert.deepEqual(calls.at(-1)?.bounds, full);
+  await act(async () => {
+    document.body.append(region);
+  });
+  // A native view can hold focus while WebKit throttles animation frames.
+  assert.deepEqual(calls.at(-1)?.bounds, first.bounds);
   const dialog = document.createElement('dialog');
   dialog.setAttribute('open', '');
   await act(async () => {
@@ -451,6 +544,19 @@ test('native preview opens scoped documents, releases the old view and ignores s
   await act(async () => schedule?.(2));
   await act(async () => dialog.remove());
   assert.deepEqual(calls.at(-1)?.bounds, first.bounds);
+  const alert = document.createElement('div');
+  alert.setAttribute('role', 'alertdialog');
+  await act(async () => {
+    document.body.append(alert);
+  });
+  await act(async () => schedule?.(3));
+  assert.equal(calls.at(-1)?.bounds, null);
+  await act(async () => {
+    alert.remove();
+    region.remove();
+  });
+  await act(async () => schedule?.(4));
+  assert.deepEqual(calls.at(-1)?.bounds, full);
   await act(async () =>
     root.render(
       <ArtifactPreviewPanel

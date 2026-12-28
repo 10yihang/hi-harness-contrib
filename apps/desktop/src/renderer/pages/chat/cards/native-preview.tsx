@@ -63,6 +63,28 @@ export function NativePreview({ target, onHost }: { target: Target; onHost(host:
         if (typeof result.host === 'string' && result.host) onHost(result.host);
       }
     }
+    const observedToasts = new WeakSet<HTMLElement>();
+    function previewHeight(rect: DOMRect) {
+      let bottom = rect.top + rect.height;
+      // Body toasts are drawn behind the native sibling. Reserve their final
+      // height even during the slide-in animation, only where they overlap.
+      for (const region of document.querySelectorAll('body > [data-slot="toast-region"]')) {
+        const box = region.getBoundingClientRect();
+        if (box.right <= rect.left || box.left >= rect.left + rect.width) continue;
+        let edge = box.top;
+        for (const toast of region.querySelectorAll<HTMLElement>(
+          '[data-slot="toast"][data-placement="bottom"]:not([data-hidden="true"])',
+        )) {
+          if (!observedToasts.has(toast)) {
+            observedToasts.add(toast);
+            resize.observe(toast);
+          }
+          edge -= toast.offsetHeight + 12;
+          bottom = Math.min(bottom, edge);
+        }
+      }
+      return Math.max(1, bottom - rect.top);
+    }
     function layout() {
       if (!active) return;
       const rect = node.getBoundingClientRect();
@@ -71,7 +93,7 @@ export function NativePreview({ target, onHost }: { target: Target; onHost(host:
         rect.height < 1 ||
         Array.from(
           document.querySelectorAll(
-            'dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"], [role="menu"]:not([hidden]), [role="listbox"], [data-overlay-surface]',
+            'dialog[open], [role="dialog"]:not([hidden]), [role="alertdialog"]:not([data-slot="toast"]), [role="menu"]:not([hidden]), [role="listbox"], [data-overlay-surface]',
           ),
         ).some((element) => element.getClientRects().length > 0);
       if (hidden && !started) return;
@@ -81,7 +103,7 @@ export function NativePreview({ target, onHost }: { target: Target; onHost(host:
             left: rect.left / innerWidth,
             top: rect.top / innerHeight,
             width: rect.width / innerWidth,
-            height: rect.height / innerHeight,
+            height: previewHeight(rect) / innerHeight,
           };
       const key = JSON.stringify(bounds);
       if (last === key) return;
@@ -105,11 +127,16 @@ export function NativePreview({ target, onHost }: { target: Target; onHost(host:
       if (event.target instanceof Node && event.target.contains(node)) schedule();
     }
     const resize = new ResizeObserver(layout);
-    // Apply explicit split changes even when WebKit throttles animation frames.
+    // Apply split changes and toast portal mounts immediately. WebKit can
+    // throttle animation frames while the native sibling has focus.
     const mutations = new MutationObserver((records) => {
       if (
         records.some(
-          ({ attributeName }) => attributeName === 'data-expanded' || attributeName === 'style',
+          ({ attributeName, target }) =>
+            attributeName === 'data-expanded' ||
+            attributeName === 'style' ||
+            target === document.body ||
+            (target instanceof Element && target.closest('[data-slot="toast-region"]')),
         )
       )
         layout();

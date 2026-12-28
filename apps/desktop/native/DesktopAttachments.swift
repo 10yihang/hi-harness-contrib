@@ -196,6 +196,16 @@ enum DesktopAttachmentFile {
     static func read(_ url: URL, root: URL) throws -> Data {
         try read(url, roots: [root])
     }
+    // Compare the system aliases lexically before probing a chat path. Foundation's
+    // standardizedFileURL shortens /private paths only when the target exists.
+    static func chatFileURL(_ url: URL) -> URL {
+        let normalized = url.standardized
+        let path = normalized.path
+        if path == "/tmp" || path.hasPrefix("/tmp/") || path == "/var" || path.hasPrefix("/var/") {
+            return URL(fileURLWithPath: "/private" + path, isDirectory: url.hasDirectoryPath)
+        }
+        return normalized
+    }
     private static func canonicalURL(_ url: URL) -> URL? {
         // Foundation may shorten /private/var to /var, a symlink rejected by O_NOFOLLOW_ANY.
         guard let path = realpath(url.path, nil) else { return nil }

@@ -53,6 +53,16 @@ struct BridgeError: Error { let code: String }
         try manager.createDirectory(at: root, withIntermediateDirectories: true)
         try manager.createDirectory(at: outside, withIntermediateDirectories: true)
         defer { try? manager.removeItem(at: root); try? manager.removeItem(at: outside) }
+        for base in ["/tmp", "/var"] {
+            let short = URL(fileURLWithPath: base + "/project", isDirectory: true)
+            let full = URL(fileURLWithPath: "/private" + base + "/project", isDirectory: true)
+            precondition(DesktopAttachmentFile.chatFileURL(short).path == full.path)
+            for directory in [short, full] {
+                let missing = directory.appendingPathComponent("./missing.pdf", isDirectory: false)
+                precondition(DesktopAttachmentFile.chatFileURL(missing).path == full.path + "/missing.pdf")
+            }
+        }
+        precondition(DesktopAttachmentFile.chatFileURL(URL(fileURLWithPath: "/tmp-other/report.pdf", isDirectory: false)).path == "/tmp-other/report.pdf")
         let large = root.appendingPathComponent("archive.dmg")
         try Data(repeating: 42, count: 21 * 1024 * 1024).write(to: large)
         let rootIsFolder = try DesktopAttachmentFile.isFolder(root)
@@ -102,6 +112,13 @@ struct BridgeError: Error { let code: String }
         precondition(DesktopAttachmentFile.resolve(secret, within: [root]) == nil)
         precondition(DesktopAttachmentFile.resolve(link, within: [root]) == nil)
         let resolved = DesktopAttachmentFile.resolve(report, within: [root])!
+        let scope = DesktopAttachmentFile.chatFileURL(resolved.deletingLastPathComponent())
+        for file in [resolved, resolved.standardizedFileURL] {
+            let url = DesktopAttachmentFile.chatFileURL(file)
+            precondition(url.path.hasPrefix(scope.path + "/"))
+            precondition(DesktopAttachmentFile.resolve(url, within: [scope])?.path == resolved.path)
+        }
+        precondition(DesktopAttachmentFile.resolve(DesktopAttachmentFile.chatFileURL(alias), within: [scope]) == nil)
         let original = try DesktopAttachmentFile.readResolved(resolved)
         precondition(original == Data("hello".utf8))
         rejects { _ = try DesktopAttachmentFile.readResolved(resolved.deletingLastPathComponent()) }

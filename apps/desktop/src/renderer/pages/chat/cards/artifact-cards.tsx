@@ -260,7 +260,7 @@ export function ArtifactPreviewPanel({
     if (web || nativeDocument || 'attachmentId' in artifact) return;
     const read =
       'image' in artifact
-        ? previewChatImage(artifact.image)
+        ? previewChatImage(artifact.image, revision > 0)
         : import('../../../host/chat-client.js').then(({ client }) =>
             'id' in artifact
               ? client.previewArtifact(conversationId, artifact.id)

@@ -29,6 +29,14 @@ const previews = new Map<string, string>();
 const pending = new Map<string, Promise<string>>();
 let previewBytes = 0;
 
+function removePreview(key: string) {
+  const source = previews.get(key);
+  if (source !== undefined) {
+    previewBytes -= source.length;
+    previews.delete(key);
+  }
+}
+
 function loadImage(key: string, image: ImageSource, identity: string | null) {
   const existing = pending.get(key);
   if (existing) return existing;
@@ -36,17 +44,17 @@ function loadImage(key: string, image: ImageSource, identity: string | null) {
     .then(({ readChatImage }) => readChatImage(image, identity))
     .then((source) => {
       if (identity !== desktopIdentity()) throw new Error('identity_changed');
-      if (source.length > 28_000_000) return source;
+      if (pending.get(key) !== request || source.length > 28_000_000) return source;
       while (previews.size >= 24 || previewBytes + source.length > 28_000_000) {
-        const oldest = previews.keys().next().value!;
-        previewBytes -= previews.get(oldest)!.length;
-        previews.delete(oldest);
+        removePreview(previews.keys().next().value!);
       }
       previews.set(key, source);
       previewBytes += source.length;
       return source;
     })
-    .finally(() => pending.delete(key));
+    .finally(() => {
+      if (pending.get(key) === request) pending.delete(key);
+    });
   pending.set(key, request);
   return request;
 }
@@ -64,9 +72,14 @@ export function imageActions(target: Element) {
   return action ? { ...action, path: element.dataset.imagePath } : undefined;
 }
 
-export async function previewChatImage(image: ImageSource) {
+export async function previewChatImage(image: ImageSource, refresh = false) {
   const identity = desktopIdentity();
   const key = JSON.stringify([identity, image.route ?? image.filePath]);
+  if (refresh && image.route === undefined) {
+    // A workspace file may have changed since a thumbnail read began.
+    pending.delete(key);
+    removePreview(key);
+  }
   const data = previews.get(key) ?? (await loadImage(key, image, identity));
   return {
     kind: 'image',
