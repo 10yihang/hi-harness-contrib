@@ -377,6 +377,7 @@ export interface PluginHost {
   ui(
     context: RequestContext,
     platform: import('@hi-harness/contracts').PluginPlatform,
+    options?: { sidebar: boolean },
   ): Promise<import('@hi-harness/contracts').PluginUiSnapshot>;
   asset(
     context: RequestContext,

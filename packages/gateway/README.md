@@ -1,5 +1,7 @@
 # @hi-harness/gateway
 
+桌面在 `GET /v1/plugins/ui?platform=desktop&uiApiVersion=1` 后附加 `&sidebar=1` 表示支持主侧栏。未声明支持时，Runtime 将 `app.sidebar` 页面作为 `app.navigation` 返回，保留插件 ID、页面 ID 和激活标识。
+
 `POST /v1/plugins/install` 的 `reviewPermissions: true` 请求返回受限的审批或失败信息，不返回 npm 输出或插件异常。`POST /v1/plugins/uninstall` 接受 `{ target, by?, purge? }`，其中 `by` 可为 `id` 或 `package`。两个入口都要求插件管理和 Runtime 安装权限。
 
 桌面针对 npm 插件和试装的配置保存、启停，以及安装、升级、回退、撤权、结束试装和卸载确认均附带 `installationId`。首次安装传 `null`，过期目标返回 HTTP 409。重新授权使用 `POST /v1/plugins/update` 的独立命令 `{ reapprove, installationId, permissions }`，仅对匹配的实例和完整撤权集合生效。

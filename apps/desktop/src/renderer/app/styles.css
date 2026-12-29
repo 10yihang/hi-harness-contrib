@@ -486,7 +486,22 @@ svg:not(
   gap: 12px;
   padding-top: 18px;
 }
+.rail nav:has(.rail-plugins) {
+  min-height: 0;
+  margin-bottom: var(--hh-space-2);
+}
+.rail-plugins {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: inherit;
+  width: var(--desktop-rail-width);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
 .nav-button {
+  flex-shrink: 0;
   width: 36px;
   height: 36px;
   border-radius: var(--hh-button-radius);
@@ -5274,21 +5289,18 @@ dialog > [data-slot='toast-region'] [data-slot='toast'] {
 .plugin-page {
   flex: 1;
   min-height: 0;
-  padding: 122px 24px 36px;
+  padding: 32px 24px 36px;
   overflow: auto;
 }
 .plugin-nav-icon {
   width: 22px;
   height: 22px;
 }
-.app-main:has(.plugin-workspace) > .app-header {
-  height: 64px;
-}
-.plugin-page.plugin-workspace {
+.plugin-page.plugin-workspace:not([hidden]) {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 64px 0 0;
+  padding: 0;
   overflow: hidden;
 }
 .plugin-workspace > .plugin-surface,

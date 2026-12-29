@@ -620,11 +620,12 @@ const packageUi = ui.refine(
     contributions.every(
       (item) =>
         item.mode === 'append' &&
-        ((item.kind === 'page' && item.target === 'app.navigation') ||
+        ((item.kind === 'page' &&
+          (item.target === 'app.navigation' || item.target === 'app.sidebar')) ||
           (item.kind === 'slot' &&
             /^connections\.detail\.[a-z][a-z0-9-]{0,63}$/.test(item.target))),
     ),
-  'An npm UI may only append settings pages or channel details',
+  'An npm UI may only append settings pages, sidebar pages or channel details',
 );
 const serverManifest = manifest.omit({ ui: true }).extend({
   kind: z.enum(['extension', 'channel']),

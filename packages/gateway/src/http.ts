@@ -1698,6 +1698,7 @@ export class PluginController {
     return this.host().ui(
       request.context,
       platform as import('@hi-harness/contracts').PluginPlatform,
+      { sidebar: url.searchParams.get('sidebar') === '1' },
     );
   }
   @Post(':id/ideas/:idea/start')

@@ -61,7 +61,7 @@ export const plugin = {
   return { root, entry, catalog };
 }
 
-async function runtime(t, f, runtimeConfigPath) {
+async function runtime(t, f, { runtimeConfigPath, memory } = {}) {
   const defaults = JSON.parse(await readFile(process.env.HH_PLUGIN_CATALOG, 'utf8'));
   for (const entry of defaults.plugins)
     if (entry.module) entry.module = resolve(process.env.HH_PLUGIN_CATALOG, '..', entry.module);
@@ -87,6 +87,7 @@ async function runtime(t, f, runtimeConfigPath) {
       agent: { config: { workspaceRoot: join(f.root, 'pa') } },
       pluginCatalog: f.catalog,
       runtimeConfigPath,
+      memory,
       pluginDefaults: { [manifest.id]: { enabled: true } },
     },
   );
@@ -136,6 +137,34 @@ test('plugin discovery preserves default texts, localized contributions and the 
   }
 });
 
+test('memory suggestions preserve desktop sidebar support and the fallback for older clients', async (t) => {
+  const f = await fixture(t);
+  f.entry.manifest.ui.contributions.push({
+    id: 'notes',
+    kind: 'page',
+    target: 'app.sidebar',
+    mode: 'append',
+    label: 'Notes',
+  });
+  const call = await runtime(t, f, { memory: { enabled: true } });
+  const path = '/v1/plugins/ui?platform=desktop&uiApiVersion=1';
+  const pages = async (query) => {
+    const { items } = await (await call(path + query)).json();
+    return items
+      .find((item) => item.pluginId === manifest.id)
+      .definition.contributions.filter((item) => item.kind === 'page')
+      .map(({ id, target }) => [id, target]);
+  };
+  assert.deepEqual(await pages(''), [
+    ['page', 'app.navigation'],
+    ['notes', 'app.navigation'],
+  ]);
+  assert.deepEqual(await pages('&sidebar=1'), [
+    ['page', 'app.navigation'],
+    ['notes', 'app.sidebar'],
+  ]);
+});
+
 test('bundled plugins expose English product metadata and pets retain their Chinese copy', async () => {
   const { plugins } = JSON.parse(await readFile(process.env.HH_PLUGIN_CATALOG, 'utf8'));
   for (const { manifest } of plugins) {
@@ -159,7 +188,7 @@ test('the running desktop catalog localizes the built-in runtime extensions', as
     profiles,
     JSON.stringify({ profiles: [{ kind: 'pi', profileId: 'pi', cwd: f.root }] }),
   );
-  const call = await runtime(t, f, profiles);
+  const call = await runtime(t, f, { runtimeConfigPath: profiles });
   const response = await call('/v1/plugins/catalog');
   assert.equal(response.status, 200);
   const entries = await response.json();

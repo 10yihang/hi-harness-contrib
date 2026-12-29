@@ -1,5 +1,6 @@
 import { isBuiltin } from 'node:module';
 import { matchesGlob, posix, resolve } from 'node:path';
+import semver from 'semver';
 import { readNpmArchive, readPackageAsset } from '@hi-harness/fs';
 import { checkAuthorDependencies, dependencyName } from './author-boundary.js';
 import { checkPermissions, inspectPluginPackage, inspectServerManifest } from './loader.js';
@@ -124,6 +125,13 @@ export async function validatePluginFiles(
     version,
     hhPlugin: { entry, export: key, ui, kind, runtimeApi },
   } = metadata;
+  if (
+    ui?.contributions.some((item) => item.target === 'app.sidebar') &&
+    (!runtimeApi || semver.intersects(runtimeApi, '<1.2.0'))
+  )
+    warnings.add(
+      'app.sidebar requires Runtime API 1.2.0 or later. Set hhPlugin.runtimeApi to ^1.2.0.',
+    );
   const permissions = [...(policy.permissions ?? [])];
   if (kind === 'extension' && permissions.includes('channel:register'))
     throw new Error('Invalid extension permissions');

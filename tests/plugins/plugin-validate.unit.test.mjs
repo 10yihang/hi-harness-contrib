@@ -64,7 +64,7 @@ test('hh plugin validate checks the built directory and real archive without run
   assert.equal(verified.valid, true);
   assert.equal(verified.pluginId, 'test-clock');
   assert.equal(verified.uiFiles, 2);
-  assert.equal(verified.runtimeApiVersion, '1.1.0');
+  assert.equal(verified.runtimeApiVersion, '1.2.0');
   assert.deepEqual(verified.warnings, []);
   const tgz = await pack();
   assert.deepEqual(JSON.parse((await run(tgz)).stdout), verified);
@@ -75,6 +75,29 @@ test('hh plugin validate checks the built directory and real archive without run
   await assert.rejects(run(root), (e) => e.code === 1 && e.stderr.includes('files excludes ui/'));
   await assert.rejects(run(await pack()), /Missing npm archive file: ui/);
   await assert.rejects(access(marker), { code: 'ENOENT' });
+});
+
+test('desktop sidebar pages are append-only and declare a compatible Runtime API', async (t) => {
+  const { root, pkg, save } = await fixture(t);
+  const page = pkg.hhPlugin.ui.contributions[0];
+  page.target = 'app.sidebar';
+  page.layout = 'workspace';
+  for (const runtimeApi of [undefined, '^1.1.0']) {
+    pkg.hhPlugin.runtimeApi = runtimeApi;
+    await save();
+    const result = await validatePluginPackage(root);
+    assert.match(result.warnings.join(' '), /app.sidebar.*1\.2\.0/);
+  }
+  pkg.hhPlugin.runtimeApi = '^1.2.0';
+  await save();
+  assert.deepEqual((await validatePluginPackage(root)).warnings, []);
+  Object.assign(page, { mode: 'replace', replaces: 'chat' });
+  await save();
+  await assert.rejects(validatePluginPackage(root), /only append/);
+  Object.assign(page, { kind: 'slot', mode: 'append' });
+  delete page.replaces;
+  await save();
+  await assert.rejects(validatePluginPackage(root), /only append/);
 });
 
 test('validator applies loader rules for permissions, identity, exports, Runtime API and UI integrity', async (t) => {

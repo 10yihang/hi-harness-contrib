@@ -128,7 +128,7 @@ export function UiTooltipLayer() {
         className="hh-anchored-tooltip"
         triggerRef={anchor}
         {...(dialog && { UNSTABLE_portalContainer: dialog })}
-        placement={placement}
+        placement={hint.target.closest('.rail-plugins') ? 'right' : placement}
         containerPadding={8}
         offset={5}
       >

@@ -161,6 +161,30 @@ test('review never imports code and confirmed trials stop, remove their files an
   await assert.rejects(access(second), { code: 'ENOENT' });
 });
 
+test('a sidebar trial keeps its page ID for desktops that only support Settings', async (t) => {
+  const files = await Promise.all(
+    ['package.json', 'index.js', 'ui/index.js'].map(async (path) => ({
+      path,
+      data: encoded(await readFile(new URL('../fixtures/scratchpad/' + path, import.meta.url))),
+    })),
+  );
+  const f = await runtime(t, async () => assert.fail('Must not install packages'));
+  const chat = f.chat();
+  const page = async (options) => {
+    const { items } = await chat.pluginUi('desktop', options);
+    return items.find((item) => item.pluginId === 'scratchpad')?.definition.contributions[0];
+  };
+  assert.equal((await chat.inspectPluginTrial({ files })).runtimeApi, '^1.2.0');
+  await chat.startPluginTrial({ files });
+  const legacy = await page();
+  assert.equal(legacy.target, 'app.navigation');
+  const current = await page({ sidebar: true });
+  assert.equal(current.id, 'notes');
+  assert.deepEqual(current, { ...legacy, target: 'app.sidebar' });
+  await chat.stopPluginTrial('scratchpad');
+  assert.equal(await page({ sidebar: true }), undefined);
+});
+
 test('desktop tarball trials keep UI assets and only stage reviewed files without npm scripts', async (t) => {
   const root = await testDirectory('hh-desktop-archive-');
   const folder = join(root, 'package');

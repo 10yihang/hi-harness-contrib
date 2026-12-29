@@ -70,7 +70,7 @@ When you edit settings or enable or disable an npm plugin or a local trial, the 
 
 ### Runtime compatibility
 
-`hhPlugin.runtimeApi` is an optional npm SemVer range. The current Runtime plugin API is `1.1.0`. Choose the range for the host APIs your plugin uses. The desktop release, npm SDK version and plugin's own version are independent. Packages that omit the field keep their existing behavior.
+`hhPlugin.runtimeApi` is an optional npm SemVer range. The current Runtime plugin API is `1.2.0`. Choose the range for the host APIs your plugin uses. The desktop release, npm SDK version and plugin's own version are independent. Packages that omit the field keep their existing behavior.
 
 For registry installs and updates the Runtime checks the release metadata before downloading the archive, then checks the installed package before importing its JavaScript. An incompatible candidate leaves the installed version, configuration and enablement in place. An incompatible first install leaves the plugin uninstalled. `hh update --check` reports `incompatible_runtime` with the required range and the host API version. An invalid range is rejected.
 
@@ -257,6 +257,30 @@ For a channel with `setupBeforeConnect`, put the form in the first plugin tab an
 The repository includes an unpublished local test package in `tests/fixtures/clock`. In `package.json`, declare `contractVersion: 1`, `entries.desktop`, `files` and `contributions` under `hhPlugin.ui`. The browser JS entry exports `mount(element, context)`. List each file with its `path` relative to the package's `ui/` directory and its hex `sha256` digest. Update the digests when editing files. To add a settings page, use `kind: "page"`, `target: "app.navigation"` and `mode: "append"`. Only install trusted UI code, as it runs in the desktop WebView.
 
 After installing the local fixture, open **Settings → Test clock**. The page reads the time, account and assistant ID from the plugin's `GET /status`. Switch between local time and UTC or sync manually. Disabling the plugin removes the page and revokes its asset URLs. Run `node --import ./scripts/dev/distribution.mjs --test tests/plugins/npm-install.integration.test.mjs` from the repository root to test installation and asset retrieval against a temporary local npm registry.
+
+### Add a page to the desktop sidebar
+
+Use `app.sidebar` for a page people return to throughout the day. Set `hhPlugin.runtimeApi` to `^1.2.0` and add this entry to `hhPlugin.ui.contributions` with `defaultLocale: "en"` on `hhPlugin.ui`:
+
+```json
+{
+  "id": "notes",
+  "kind": "page",
+  "target": "app.sidebar",
+  "mode": "append",
+  "layout": "workspace",
+  "label": "Scratchpad",
+  "labels": { "zh-CN": "便签" },
+  "icon": "puzzle",
+  "order": 20
+}
+```
+
+The desktop appends plugin pages after its built-in buttons, sorted by `order`. Plugins cannot replace those buttons. Use `layout: "workspace"` to fill the main area or omit it for a padded, scrollable page. Keep preferences in `app.navigation`. Older desktops connected to a 1.2 Runtime show the same page in Settings. Older Runtimes do not support `app.sidebar`.
+
+Try **Settings → Plugins** with the local directory `tests/fixtures/scratchpad`. Open **Scratchpad**, type a note, visit another page and switch languages. The note stays in place. The example stores notes in memory only. Disabling the plugin removes its button and discards the note.
+
+The desktop mounts a page on first use and calls the optional `updatePage({ locale, active })` on the returned instance after mounting and when either value changes. Update labels in place and pause polling while another page or Settings is open. Release timers and subscriptions in `unmount()`. The desktop calls it once per mounted instance, including when `updatePage` throws.
 
 ## Verify the example
 

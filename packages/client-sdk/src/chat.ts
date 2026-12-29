@@ -817,8 +817,13 @@ export function createChatClient(transport: ChatTransport, options?: { includeEv
         'POST',
         installationId === undefined ? {} : { installationId },
       ),
-    pluginUi: (platform: PluginPlatform) =>
-      request<PluginUiSnapshot>('/v1/plugins/ui?platform=' + platform + '&uiApiVersion=1'),
+    pluginUi: (platform: PluginPlatform, options?: { sidebar: boolean }) =>
+      request<PluginUiSnapshot>(
+        '/v1/plugins/ui?platform=' +
+          platform +
+          '&uiApiVersion=1' +
+          (options?.sidebar ? '&sidebar=1' : ''),
+      ),
     previewIdea: (
       idea: Pick<import('@hi-harness/contracts').IdeaView, 'pluginId' | 'id' | 'activationId'>,
       requestId: string,

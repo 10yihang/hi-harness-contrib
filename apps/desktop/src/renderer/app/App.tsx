@@ -112,7 +112,16 @@ import type {
   ChatSnapshot,
   Task,
 } from '@hi-harness/contracts';
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Drawer, Icon, SettingsDetailContext } from '../ui/components.js';
 import { IngestionPanel } from '../pages/connections/ingestion.js';
@@ -139,19 +148,22 @@ import { ModelUsagePanel } from '../pages/models/model-usage.js';
 import { SettingsFormGroup, SettingsFormLabel } from '../pages/settings/settings-form-row.js';
 import {
   composePluginUi,
+  PluginIcon,
   PluginSurface,
   PluginTabs,
+  SidebarPluginPage,
   usePluginUi,
 } from '../pages/plugins/plugin-ui.js';
 
-const navigation = [
+const mainNavigation = [
   ['chat', 'settings.App.mainChat', 'rail-chat'],
   ['ideas', 'settings.App.ideas', 'rail-ideas'],
   ['goals', 'settings.App.goals', 'goals'],
   ['updates', 'settings.App.progress', 'progress-feed'],
   ['todo', 'settings.App.tasks', 'rail-items'],
-  ...settingsNavigation,
 ] as const;
+const navigation = [...mainNavigation, ...settingsNavigation] as const;
+const isMainPage = (id: string) => mainNavigation.some(([key]) => key === id);
 type Page = string;
 function normalizeAppPage(page: Page): Page {
   if (page === 'items') return 'updates';
@@ -1422,9 +1434,10 @@ function PersonalAgentApp({
   const [archiveRequest, setArchiveRequest] = useState(() =>
     pageFromHash() === 'memory' ? { id: 1, manage: true } : undefined,
   );
-  const [settingsPage, setSettingsPage] = useState<string | null>(() =>
-    isSettingsPage(pageFromHash()) ? pageFromHash() : null,
-  );
+  const [settingsPage, setSettingsPage] = useState<string | null>(() => {
+    const initialPage = pageFromHash();
+    return isSettingsPage(initialPage) && !initialPage.includes(':') ? initialPage : null;
+  });
   const installedStatus = useInstalledStatus(settingsPage === 'runtime');
   const storageSpaceAvailable =
     installedWindows() || installedStatus?.storageSpaceAvailable === true;
@@ -1592,7 +1605,10 @@ function PersonalAgentApp({
     ui.items,
     desktopLanguage(),
   );
-  const page = pages.items.some((item) => item.id === selectedPage) ? selectedPage : 'chat';
+  const sidebar = composePluginUi('app.sidebar', 'page', [], ui.items, desktopLanguage());
+  const isSidebarPage = (id: string) => sidebar.items.some((item) => item.id === id);
+  const pageErrors = [...pages.errors, ...sidebar.errors];
+  const page = isSidebarPage(selectedPage) || isMainPage(selectedPage) ? selectedPage : 'chat';
   const [chatsResizing, setChatsResizing] = useState(false);
   const sessionToggleRef = useRef<HTMLButtonElement>(null);
   const sessionDrawerRef = useRef<HTMLElement>(null);
@@ -1736,6 +1752,19 @@ function PersonalAgentApp({
     (settingsPage === 'models' && !configuringGoalModel);
 
   const [itemsOpened, setItemsOpened] = useState(page === 'todo');
+  const movedToSidebar = settingsPage && isSidebarPage(settingsPage) ? settingsPage : null;
+  useEffect(() => {
+    // An update can move the same plugin page between Settings and the sidebar.
+    if (movedToSidebar) {
+      setSettingsPage(null);
+      setPage(movedToSidebar);
+      return;
+    }
+    if (selectedPage === page || !selectedPage.includes(':')) return;
+    setPage('chat');
+    setMainChatOpened(true);
+    if (!settingsPage) history.replaceState(null, '', '#chat');
+  }, [selectedPage, page, settingsPage, movedToSidebar]);
   useEffect(() => {
     if (page !== 'chat' && chatTarget.kind === 'history' && chatTarget.unreadId)
       setChatTarget({ kind: 'history', snapshot: chatTarget.snapshot });
@@ -1833,7 +1862,7 @@ function PersonalAgentApp({
         ? chatPages[chatTarget.kind === 'new-sidechat' ? 'history' : chatTarget.kind]
         : page);
   useScreenView(
-    screen.includes(':') ? 'settings_plugin' : screen,
+    screen.includes(':') ? (settingsPage ? 'settings_plugin' : 'sidebar_plugin') : screen,
     !settingsPage && readingGoal
       ? screen + ':' + selectedId
       : !settingsPage && page === 'chat' && chatTarget.kind !== 'main'
@@ -1878,7 +1907,7 @@ function PersonalAgentApp({
       setArchiveRequest((last) => ({ id: (last?.id ?? 0) + 1, manage: true }));
       return;
     }
-    if (isSettingsPage(next)) {
+    if (isSettingsPage(next) && !isSidebarPage(next)) {
       setSearchPaletteOpen(false);
       finishNavigation('settings');
       setAttentionOpenError('');
@@ -2246,8 +2275,16 @@ function PersonalAgentApp({
   useEffect(() => setGoalActionError(''), [selectedId]);
   useEffect(() => setEditingGoal(undefined), [connectionScope]);
   useEffect(() => setGoalManaging(false), [selectedId]);
+  // Both settings and sidebar links use pluginId:pageId. Resolve them against the first snapshot.
+  const pluginsLoaded = Boolean(ui.revision);
+  const onHash = useEffectEvent(() => {
+    const next = pageFromHash();
+    if (pluginsLoaded || !next.includes(':')) navigate(next);
+  });
   useEffect(() => {
-    const onHash = () => navigate(pageFromHash());
+    if (pluginsLoaded && pageFromHash().includes(':')) onHash();
+  }, [pluginsLoaded]);
+  useEffect(() => {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -2851,7 +2888,7 @@ function PersonalAgentApp({
       <aside className="rail" aria-label={t('settings.App.mainNavigation')}>
         <nav>
           {pages.items
-            .filter((item) => !isSettingsPage(item.id))
+            .filter((item) => isMainPage(item.id))
             .map((item) => {
               const { id, label } = item;
               const unreadLabel =
@@ -2920,7 +2957,7 @@ function PersonalAgentApp({
                   }}
                 >
                   <NavigationIcon
-                    name={navigation.find(([key]) => key === id)?.[2] ?? 'apps'}
+                    name={mainNavigation.find(([key]) => key === id)?.[2] ?? 'apps'}
                     active={page === id}
                   />
                   {unreadLabel && <span className="unread-dot" aria-hidden="true" />}
@@ -2930,6 +2967,24 @@ function PersonalAgentApp({
                 </button>
               );
             })}
+          {sidebar.items.length > 0 && (
+            <div className="rail-plugins">
+              {sidebar.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-button ${page === item.id ? 'active' : ''}`}
+                  data-page={item.id}
+                  data-ui-tooltip={item.label}
+                  aria-label={item.label}
+                  aria-current={page === item.id ? 'page' : undefined}
+                  onClick={() => navigate(item.id)}
+                >
+                  <PluginIcon item={item} active={page === item.id} />
+                </button>
+              ))}
+            </div>
+          )}
         </nav>
         <div className="rail-actions">
           <DesktopUpdateButton />
@@ -3032,13 +3087,13 @@ function PersonalAgentApp({
             </button>
           )}
         </header>
-        {(attentionOpenError || ui.error || pages.errors.length > 0) && (
+        {(attentionOpenError || ui.error || pageErrors.length > 0) && (
           <>
             {attentionOpenError && (
               <FeedbackToast tone="danger">{attentionOpenError}</FeedbackToast>
             )}
             {ui.error && <FeedbackToast tone="danger">{ui.error}</FeedbackToast>}
-            {pages.errors.map((error) => (
+            {pageErrors.map((error) => (
               <FeedbackToast tone="danger" key={error}>
                 {error}
               </FeedbackToast>
@@ -3047,6 +3102,16 @@ function PersonalAgentApp({
         )}
         {mainChat}
         {corePage}
+        {sidebar.items.map((item) => (
+          <SidebarPluginPage
+            key={item.id + item.plugin!.activationId}
+            item={item}
+            selected={page === item.id}
+            pageActive={page === item.id && !settingsPage}
+            session={{ account, agent }}
+            navigate={navigate}
+          />
+        ))}
       </main>
       <OverlayPresence>
         {settingsPage && (

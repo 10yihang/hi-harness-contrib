@@ -3,11 +3,19 @@ import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { UiSelect } from '../../ui/ui-select.js';
 import { UiSwitch } from '../../ui/ui-switch.js';
+import { NavigationIcon } from '../../app/navigation-icon.js';
 import { desktopBridge } from '../../host/desktop-bridge.js';
 import { Tabs } from '@heroui/react/tabs';
 import { desktopLanguage, t } from '../../i18n/locale.js';
 import { LoadingLabel } from '../../ui/loading.js';
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type {
   AccountSessionView,
   PluginUiSnapshot,
@@ -107,15 +115,15 @@ function pluginAssetUrl(plugin: PluginUiView, path: string, identity = desktopId
   return new URL(base + path, desktopBridge() ? 'hh://app/' : location.href).href;
 }
 
-export function PluginIcon({ item }: { item: PluginUiItem }) {
-  if (
-    item.icon === 'ideas' ||
-    item.icon === 'apps' ||
-    item.icon === 'link' ||
-    item.icon === 'puzzle'
-  )
-    return <Icon name={item.icon} />;
-  return <img className="plugin-nav-icon" src={pluginAssetUrl(item.plugin!, item.icon!)} alt="" />;
+export function PluginIcon({ item, active }: { item: PluginUiItem; active?: boolean }) {
+  const name = item.icon ?? 'apps';
+  if (name === 'ideas' || name === 'apps' || name === 'link' || name === 'puzzle')
+    return active === undefined ? (
+      <Icon name={name} />
+    ) : (
+      <NavigationIcon name={name} active={active} />
+    );
+  return <img className="plugin-nav-icon" src={pluginAssetUrl(item.plugin!, name)} alt="" />;
 }
 
 export function usePluginUi() {
@@ -131,7 +139,7 @@ export function usePluginUi() {
       pending = true;
       clearTimeout(timer);
       try {
-        const next = await client.pluginUi('desktop');
+        const next = await client.pluginUi('desktop', { sidebar: true });
         if (!stopped) {
           loaded = true;
           setSnapshot((previous) => (previous?.revision === next.revision ? previous : next));
@@ -177,6 +185,7 @@ export function PluginSurface({
   onOpenGoal,
   onMessageSubmitted,
   onMountChange,
+  pageActive,
   chatState,
   chatActions,
   beforeSubmit,
@@ -192,6 +201,7 @@ export function PluginSurface({
   onOpenGoal?(goalId: string, title: string): void;
   onMessageSubmitted?(listener: () => void): () => void;
   onMountChange?(mounted: boolean): void;
+  pageActive?: boolean;
   chatState?: PluginChatState;
   chatActions?: PluginChatActions;
   beforeSubmit?: React.RefObject<(() => Promise<void>) | undefined>;
@@ -201,10 +211,27 @@ export function PluginSurface({
   chatRef.current = chatState;
   const actionsRef = useRef(chatActions);
   actionsRef.current = chatActions;
-  const updateChat = useRef<((state: PluginChatState) => void) | undefined>(undefined);
+  const live = useRef<{ instance: PluginUiInstance; fail(): void } | undefined>(undefined);
   useEffect(() => {
-    if (chatState) updateChat.current?.(chatState);
+    if (!chatState) return;
+    try {
+      live.current?.instance.updateChat?.(chatState);
+    } catch {
+      live.current?.fail();
+    }
   }, [chatState]);
+  const locale = desktopLanguage();
+  const updatePage = useEffectEvent(() => {
+    if (pageActive === undefined) return;
+    try {
+      live.current?.instance.updatePage?.({ active: pageActive, locale });
+    } catch {
+      live.current?.fail();
+    }
+  });
+  useEffect(() => {
+    updatePage();
+  }, [pageActive, locale]);
   const navigation = useRef(navigate);
   navigation.current = navigate;
   const compose = useRef(onCompose);
@@ -249,12 +276,24 @@ export function PluginSurface({
       if (stop.signal.aborted || desktopIdentity() !== identity)
         throw new Error('Plugin UI is no longer active');
     };
-    const fail = () => {
+    const dispose = () => {
       if (stop.signal.aborted) return;
       stop.abort();
-      updateChat.current = undefined;
+      live.current = undefined;
+      try {
+        mounted?.unmount();
+      } catch {
+        console.error('Plugin UI cleanup failed:', plugin.pluginId);
+      } finally {
+        element.remove();
+        if (mounted) mountChange.current?.(false);
+      }
+    };
+    const fail = () => {
+      if (stop.signal.aborted) return;
+      dispose();
+      setFeedback(undefined);
       setLoading(false);
-      element.replaceChildren();
       setError(t('settings.pluginUi.couldNotLoadThePlugin'));
     };
     const address = pluginAssetUrl(plugin, plugin.definition.entry, identity);
@@ -447,18 +486,11 @@ export function PluginSurface({
         if (stop.signal.aborted) instance.unmount();
         else {
           mounted = instance;
-          if (instance.updateChat) {
-            updateChat.current = (state) => {
-              try {
-                instance.updateChat!(state);
-              } catch {
-                fail();
-              }
-            };
-          }
+          live.current = { instance, fail };
           if (chatRef.current && chatRef.current !== initialChat)
             instance.updateChat?.(chatRef.current);
-          mountChange.current?.(true);
+          updatePage();
+          if (!stop.signal.aborted) mountChange.current?.(true);
         }
       } catch {
         fail();
@@ -468,18 +500,9 @@ export function PluginSurface({
       }
     })();
     return () => {
-      stop.abort();
+      dispose();
       ready();
       if (beforeSubmit?.current === flush) beforeSubmit.current = undefined;
-      updateChat.current = undefined;
-      try {
-        if (mounted) mountChange.current?.(false);
-        mounted?.unmount();
-      } catch {
-        console.error('Plugin UI cleanup failed:', plugin.pluginId);
-      } finally {
-        element.remove();
-      }
     };
   }, [
     plugin.pluginId,
@@ -506,6 +529,7 @@ export function PluginSurface({
       <div
         className="plugin-surface"
         data-idea-placement={idea && placement}
+        data-hh-retain={pageActive !== undefined && !error ? 'true' : undefined}
         ref={container}
         hidden={Boolean(error)}
       />
@@ -523,6 +547,27 @@ export function PluginSurface({
         )}
       {error && fallback}
     </>
+  );
+}
+
+export function SidebarPluginPage({
+  selected,
+  ...props
+}: React.ComponentProps<typeof PluginSurface> & { selected: boolean }) {
+  // Mount on first visit and retain the draft until the plugin is deactivated.
+  const [opened, setOpened] = useState(selected);
+  useEffect(() => {
+    if (selected) setOpened(true);
+  }, [selected]);
+  if (!selected && !opened) return null;
+  return (
+    <section
+      className={props.item.layout === 'workspace' ? 'plugin-page plugin-workspace' : 'plugin-page'}
+      aria-label={props.item.label}
+      hidden={!selected}
+    >
+      <PluginSurface {...props} />
+    </section>
   );
 }
 

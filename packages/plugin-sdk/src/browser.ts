@@ -25,6 +25,8 @@ export interface PluginChatActions {
 export interface PluginUiInstance {
   unmount(): void;
   updateChat?(state: PluginChatState): void;
+  /** Sidebar pages stay mounted. Update labels in place and pause work while inactive. */
+  updatePage?(state: { locale: string; active: boolean }): void;
   beforeSubmit?(): Promise<void>;
 }
 export interface PluginUiContext {

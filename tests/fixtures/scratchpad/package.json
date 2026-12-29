@@ -1,0 +1,43 @@
+{
+  "name": "@example/scratchpad",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "index.js",
+    "ui"
+  ],
+  "hhPlugin": {
+    "kind": "extension",
+    "entry": "index.js",
+    "runtimeApi": "^1.2.0",
+    "ui": {
+      "contractVersion": 1,
+      "defaultLocale": "en",
+      "entries": {
+        "desktop": "index.js"
+      },
+      "contributions": [
+        {
+          "id": "notes",
+          "kind": "page",
+          "target": "app.sidebar",
+          "mode": "append",
+          "layout": "workspace",
+          "label": "Scratchpad",
+          "labels": {
+            "zh-CN": "便签"
+          },
+          "icon": "puzzle",
+          "order": 20
+        }
+      ],
+      "files": [
+        {
+          "path": "index.js",
+          "sha256": "8134f497a31b00b4ebf5ebfa422bf4593405ee653b06f75b783be415b01afd6e"
+        }
+      ]
+    }
+  }
+}

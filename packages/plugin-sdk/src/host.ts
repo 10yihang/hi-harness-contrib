@@ -998,7 +998,7 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
       await initialize(context);
       return [...scopes.get(key(context))!.values()].map(view);
     },
-    async ui(context, platform) {
+    async ui(context, platform, options) {
       await initialize(context);
       const items = [...scopes.get(key(context))!.values()]
         .filter(
@@ -1007,12 +1007,21 @@ export function createPluginHost(deps: PluginHostDependencies): PluginHost {
             entry.registration.definition.manifest.ui?.entries[platform],
         )
         .map((entry) => {
-          const { entries, ...definition } = entry.registration.definition.manifest.ui!;
+          const { entries, ...definition } = structuredClone(
+            entry.registration.definition.manifest.ui!,
+          );
+          // Older desktops only know how to present plugin pages in Settings.
+          if (platform === 'desktop' && options?.sidebar === false) {
+            for (const item of definition.contributions) {
+              if (item.target === 'app.sidebar' && item.kind === 'page')
+                item.target = 'app.navigation';
+            }
+          }
           return {
             pluginId: entry.registration.definition.manifest.id,
             version: entry.registration.definition.manifest.version,
             activationId: entry.activationId,
-            definition: { ...structuredClone(definition), entry: entries[platform]! },
+            definition: { ...definition, entry: entries[platform]! },
           };
         });
       const ideas = [...scopes.get(key(context))!.values()]

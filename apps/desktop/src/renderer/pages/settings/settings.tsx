@@ -163,7 +163,7 @@ export function SettingsDialog({
                 aria-current={page === item.id ? 'page' : undefined}
                 onClick={() => selectCategory(item.id)}
               >
-                {item.icon ? <PluginIcon item={item} /> : <Icon name="apps" />}
+                <PluginIcon item={item} />
                 {item.label}
               </button>
             ))}

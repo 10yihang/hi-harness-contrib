@@ -201,8 +201,8 @@ export function withMemoryIdeaSuggestions(
 
   return {
     ...host,
-    async ui(context, platform) {
-      const snapshot = await host.ui(context, platform);
+    async ui(context, platform, options) {
+      const snapshot = await host.ui(context, platform, options);
       const anchor = snapshot.ideas?.find((idea) => idea.pluginId === ideasPluginId);
       if (!anchor) return snapshot;
       const state = (await read(context))?.value;

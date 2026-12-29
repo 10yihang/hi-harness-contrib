@@ -135,7 +135,7 @@ ChannelPluginDefinition 的可选字段 `toolExposure` 默认为 `discovery`，�
 
 `update(context, { name, checkOnly })` 通过 `packages.latestVersion` 查询已安装扩展，按 SemVer 判断是否有更新。检查模式只查询版本。更新时在独立目录安装精确版本，核对插件 ID，保留配置和启停状态。普通扩展先启动并提交新实例，再排空旧调用并释放资源。独占扩展、渠道和数据版本变化先停止旧实例，失败时尝试恢复，恢复失败单独报告。失败按包返回，其他插件继续更新。
 
-可信 npm 扩展可在 `package.json` 的 `hhPlugin.ui` 中声明追加到桌面设置的页面。接口与发行插件复用同一份 UI 文件清单、SHA-256 校验、激活标识和资源读取授权。资源路径相对于包内 `ui/`，安装前校验完整清单，读取时再次检查内容。示例见 [测试时钟](../../tests/fixtures/clock/package.json)。
+可信 npm 插件可在 `package.json` 的 `hhPlugin.ui` 中追加[设置页](../../tests/fixtures/clock/package.json)（`app.navigation`）或[主侧栏页面](../../tests/fixtures/scratchpad/package.json)（`app.sidebar`，需 `runtimeApi: "^1.2.0"`）。接口与发行插件复用同一份 UI 文件清单、SHA-256 校验、激活标识和资源读取授权。资源路径相对于包内 `ui/`，安装前校验完整清单，读取时再次检查内容。
 
 通过 `hhPlugin.permissions` 申请额外权限。`hooks.on` 只异步通知已提交的新增消息、会话变更和事件。`storage.intercept` 只允许授权的集合。`resources.interval/listen/defer` 绑定当前激活周期，宿主在中止和排空调用后执行清理。`hhPlugin.schemaVersion` 升级时，私有数据转换和插件注册信息在同一事务中提交。详见[运行中安装测试](../../tests/plugins/npm-lifecycle.integration.test.mjs)。
 
@@ -143,4 +143,4 @@ ChannelPluginDefinition 的可选字段 `toolExposure` 默认为 `discovery`，�
 
 npm 渠道可以直接提供 `create`，也可以由 `setup` 绑定当前助手的配置、取消信号、凭据和 HTTP 路由，再返回适配器工厂及可选授权实现。额外权限需要显式声明。通过 `presentation.setupBeforeConnect` 和 `connections.detail.<id>` 在连接器页面完成授权前配置和后续管理。
 
-宿主插件 API 当前为 `1.1.0`。npm 插件可用 `hhPlugin.runtimeApi` 声明兼容范围。Runtime 在导入入口前检查范围，本地压缩包试装复用同一个加载器。示例见[插件开发指南](../../docs/zh/developers/plugin.md)。
+宿主插件 API 当前为 `1.2.0`。npm 插件可用 `hhPlugin.runtimeApi` 声明兼容范围。Runtime 在导入入口前检查范围，本地压缩包试装复用同一个加载器。示例见[插件开发指南](../../docs/zh/developers/plugin.md)。

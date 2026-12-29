@@ -70,7 +70,7 @@ export default {
 
 ### 声明 Runtime 兼容范围
 
-`hhPlugin.runtimeApi` 接受 npm SemVer 范围，当前 Runtime 插件 API 版本为 `1.1.0`。根据插件调用的宿主 API 填写。桌面版本、npm SDK 版本和插件自身版本分别维护。旧包省略此字段可沿用已有行为。
+`hhPlugin.runtimeApi` 接受 npm SemVer 范围，当前 Runtime 插件 API 版本为 `1.2.0`。根据插件调用的宿主 API 填写。桌面版本、npm SDK 版本和插件自身版本分别维护。旧包省略此字段可沿用已有行为。
 
 从 registry 安装或更新时，Runtime 在下载压缩包前检查版本元数据，并在导入 JavaScript 前复核包内声明。候选版本不兼容时，保留已装版本、配置和启停状态；首次安装则不会注册插件。`hh update --check` 返回 `incompatible_runtime`，附带要求的范围和当前宿主 API 版本。格式无效的范围也会被拒绝。
 
@@ -259,6 +259,30 @@ async function create(api) {
 仓库中的 `tests/fixtures/clock` 是一份完整的本地测试包，未发布到 npm。在 `package.json` 的 `hhPlugin.ui` 中声明 `contractVersion: 1`、`entries.desktop`、`files` 和 `contributions`。入口是导出 `mount(element, context)` 的浏览器 JS 模块。每个文件列出相对包内 `ui/` 的 `path` 和内容的十六进制 `sha256`，修改资源后需更新摘要。新增独立设置页时，以 `kind: "page"`、`target: "app.navigation"` 和 `mode: "append"` 声明。界面脚本在桌面 WebView 中运行，也必须可信。
 
 本地测试包安装后，打开 **设置 → 测试时钟**。页面从插件的 `GET /status` 读取时间、账号和助手 ID，可切换本地时区与 UTC，也可手动同步。停用插件会移除页面并撤销旧资源地址。在仓库根目录运行 `node --import ./scripts/dev/distribution.mjs --test tests/plugins/npm-install.integration.test.mjs`，可用临时本机 npm 仓库验证安装和资源读取。
+
+### 添加桌面主侧栏页面
+
+经常需要打开的工作页面可以放在主侧栏。将 `hhPlugin.runtimeApi` 设为 `^1.2.0`，在 `hhPlugin.ui` 中设置 `defaultLocale: "en"`，在 `contributions` 数组中添加以下声明。
+
+```json
+{
+  "id": "notes",
+  "kind": "page",
+  "target": "app.sidebar",
+  "mode": "append",
+  "layout": "workspace",
+  "label": "Scratchpad",
+  "labels": { "zh-CN": "便签" },
+  "icon": "puzzle",
+  "order": 20
+}
+```
+
+入口按 `order` 排在内置按钮之后，插件不能替换内置按钮。使用 `layout: "workspace"` 占满主区，省略时由宿主提供内边距和滚动。配置页面继续使用 `app.navigation`。旧桌面连接插件 API 1.2 的 Runtime 时，同一页面从设置打开。旧 Runtime 不支持 `app.sidebar`。
+
+从 **设置 → 插件** 试装本地目录 `tests/fixtures/scratchpad`。打开 **便签**，输入文字，切到其他页面再切换语言，原文应保留。示例只在内存中保留便签，停用插件会移除入口并丢弃便签内容。
+
+桌面首次打开页面时挂载，在挂载完成、语言或激活状态变化时调用实例的可选方法 `updatePage({ locale, active })`。插件应就地更新文案，切到其他页面或打开设置时暂停轮询，在 `unmount()` 中清理定时器和订阅。每个挂载的实例只会收到一次卸载通知，`updatePage` 抛出异常时也会立即卸载。
 
 ## 验证示例
 
